@@ -374,8 +374,23 @@ async function sendMovieAndAutoDelete(tg, chatId, targetMessageId, rawPayload, c
   const warnResult = await tg("sendMessage", {
     chat_id: chatId,
     text: warningText,
-    parse_mode: "HTML"
+    parse_mode: "HTML",
+    reply_markup: {
+      inline_keyboard: [[
+        {
+          text: "📌 Saved Messages သို့သွားရန်",
+          url: `tg://openmessage?user_id=${chatId}`
+        }
+      ]]
+    }
   });
+
+  // Keep the persistent bottom menu visible while the user saves the video.
+  await sendWelcomeMenu(
+    tg,
+    chatId,
+    "✅ <i>Saved Messages သို့ သွားကြည့်နိုင်ပါပြီ။ Video ကို Forward လုပ်ထားပါ။</i>"
+  );
 
   await new Promise(resolve => setTimeout(resolve, config.deleteDelay * 1000));
 
