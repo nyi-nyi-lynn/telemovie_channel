@@ -4,3 +4,12 @@ compatibility_date = "2026-12-04"
 
 # Keep runtime variables configured in the Cloudflare Dashboard when deploying.
 keep_vars = true
+
+# Create the KV namespace in Cloudflare, then replace the placeholder ID below.
+# The binding name must match env.UPLOADER_SESSIONS in the application code.
+[[kv_namespaces]]
+binding = "UPLOADER_SESSIONS"
+id = "1b839721f63c437eabbdc96f6ece8284"
+
+# Optional: use a separate non-production namespace for local preview/dev.
+# preview_id = "<PREVIEW_KV_NAMESPACE_ID>"

@@ -1,27 +1,16 @@
+import { handleUploaderRequest } from "./handlers/uploader.handler.js";
+import { createTelegramClient } from "./services/telegram.service.js";
+import { constantTimeEqual, getRequiredEnv, safeLog } from "./services/security.service.js";
+
 /**
  * Cloudflare Worker - Telegram File Store Bot (With Force Subscribe)
  * အစားထိုးရမည့်နေရာများတွင် မူရင်း Value များကို Comment ဖြင့် ဖော်ပြပေးထားပါသည်။
  */
 
-const DEFAULT_CONFIG = {
-  // အစားထိုးရန်: သင့် BotFather မှ Token အသစ် (လက်ရှိ: "9041612129:AAHh6hsZLTMiZnOoO-PAHdimAVFX_yJMhqg")
-  BOT_TOKEN: "",
-
-  // အစားထိုးရန်: ဖိုင်များသိမ်းထားသည့် Private Channel ID (လက်ရှိ: "-1005809306400")
-  FILE_STORE_CHANNEL_ID: "",
-
-  // အစားထိုးရန်: User များ မဖြစ်မနေ Join ရမည့် Main Channel ID (Bot ကို ထို Channel တွင် Admin ပေးထားရပါမည်)
-  FORCE_SUB_CHANNEL_ID: "",
-
-  // အစားထိုးရန်: Main Channel ၏ Invite Link သို့မဟုတ် Public Link (ဥပမာ - "https://t.me/your_channel" သို့မဟုတ် "https://t.me/+xxxx")
-  FORCE_SUB_CHANNEL_URL: "",
-
-  // အစားထိုးရန်: သင့် Bot ၏ Username (@ မပါရ) (လက်ရှိ: "lynx_movie_store_bot")
-  BOT_USERNAME: "",
-
-  // အစားထိုးရန်: ဖိုင်ပြန်ဖျက်မည့် စက္ကန့် (လက်ရှိ: 28)
-  AUTO_DELETE_SECONDS: 0
-};
+const WEBHOOK_SECRET_HEADER = "X-Telegram-Bot-Api-Secret-Token";
+const MAX_AUTO_DELETE_SECONDS = 3600;
+const MAX_START_PAYLOAD_LENGTH = 512;
+const MAX_PAYLOAD_IDS = 100;
 
 // အောက်ခြေတွင် အမြဲပေါ်နေမည့် Reply Keyboard မီနူး
 const MAIN_KEYBOARD = {
@@ -64,27 +53,66 @@ const MENU_ACTIONS = {
 
 export default {
   async fetch(request, env, ctx) {
+    const pathname = new URL(request.url).pathname;
+
+    if (pathname === "/webhook/uploader") {
+      return handleUploaderRequest(request, env, ctx);
+    }
+
+    if (pathname !== "/" && pathname !== "/webhook/viewer") {
+      return new Response("Not found", { status: 404 });
+    }
+
     if (request.method !== "POST") {
       return new Response("Bot is running smoothly...", { status: 200 });
     }
 
-    const config = {
-      botToken: getRequiredEnv(env, "BOT_TOKEN"),
-      channelId: getRequiredEnv(env, "FILE_STORE_CHANNEL_ID"),
-      forceSubChannelId: getRequiredEnv(env, "FORCE_SUB_CHANNEL_ID"),
-      forceSubChannelUrl: getRequiredEnv(env, "FORCE_SUB_CHANNEL_URL"),
-      botUsername: getRequiredEnv(env, "BOT_USERNAME"),
-      deleteDelay: Number(getRequiredEnv(env, "AUTO_DELETE_SECONDS"))
-    };
+    let config;
+
+    try {
+      config = {
+        botToken: getRequiredEnv(env, "BOT_TOKEN"),
+        channelId: getRequiredEnv(env, "FILE_STORE_CHANNEL_ID"),
+        forceSubChannelId: getRequiredEnv(env, "FORCE_SUB_CHANNEL_ID"),
+        forceSubChannelUrl: getRequiredEnv(env, "FORCE_SUB_CHANNEL_URL"),
+        botUsername: getRequiredEnv(env, "BOT_USERNAME"),
+        webhookSecret: getRequiredEnv(env, "WEBHOOK_SECRET_TOKEN"),
+        deleteDelay: getDeleteDelay(env)
+      };
+    } catch (error) {
+      safeLog("viewer_configuration_error", { errorType: error?.name || "ConfigurationError" });
+      return new Response("Service unavailable", { status: 503 });
+    }
+
+    const providedSecret = request.headers.get(WEBHOOK_SECRET_HEADER) || "";
+    if (!(await constantTimeEqual(providedSecret, config.webhookSecret))) {
+      return new Response("Unauthorized", { status: 401 });
+    }
 
     const tg = createTelegramClient(config.botToken);
 
     try {
-      const update = await request.json();
+      if (!request.headers.get("content-type")?.toLowerCase().includes("application/json")) {
+        return new Response("Unsupported Media Type", { status: 415 });
+      }
+
+      let update;
+      try {
+        update = await request.json();
+      } catch (error) {
+        safeLog("viewer_invalid_json", { errorType: error?.name || "SyntaxError" });
+        return new Response("Invalid JSON", { status: 400 });
+      }
+
       const message = update?.message;
 
       if (!message?.text) {
         return new Response("OK", { status: 200 });
+      }
+
+      if (typeof message.text !== "string" || message.text.length > 4096 ||
+        !Number.isSafeInteger(message.chat?.id) || !Number.isSafeInteger(message.from?.id)) {
+        return new Response("Invalid Telegram update", { status: 400 });
       }
 
       const chatId = message.chat.id;
@@ -103,6 +131,11 @@ export default {
 
         // Main Channel Join ထားခြင်း ရှိ/မရှိ စစ်ဆေးခြင်း
         const isJoined = await checkUserMembership(tg, config.forceSubChannelId, userId);
+
+        if (isJoined === null) {
+          await sendMembershipCheckRetry(tg, chatId, payload, config);
+          return new Response("OK", { status: 200 });
+        }
 
         if (!isJoined) {
           await sendForceSubscribePrompt(tg, chatId, payload, config);
@@ -150,7 +183,7 @@ export default {
         "💡 <i>ကျေးဇူးပြု၍ အောက်ခြေရှိ မီနူးခလုတ်များမှတစ်ဆင့် ရွေးချယ်ပေးပါ။</i>"
       );
     } catch (err) {
-      console.error("❌ Worker Execution Error:", err);
+      safeLog("viewer_execution_error", { errorType: err?.name || "Error" });
     }
 
     return new Response("OK", { status: 200 });
@@ -165,8 +198,11 @@ export default {
  * User သည် Main Channel ထဲတွင် Member ဖြစ်မဖြစ် စစ်ဆေးခြင်း
  */
 async function checkUserMembership(tg, channelId, userId) {
-  // Channel ID မသတ်မှတ်ရသေးပါက စစ်ဆေးမှုကို ကျော်သွားမည်
-  if (!channelId || channelId.includes("YYYY")) return true;
+  // Channel ID မသတ်မှတ်ရသေးပါက access ကို ခွင့်မပြုပါ
+  if (!channelId) {
+    safeLog("viewer_membership_configuration_error");
+    return null;
+  }
 
   const res = await tg("getChatMember", {
     chat_id: channelId,
@@ -174,13 +210,30 @@ async function checkUserMembership(tg, channelId, userId) {
   });
 
   if (!res.ok) {
-    console.error("ForceSub Check Failed (Bot ကို Channel တွင် Admin ပေးထားရန်လိုသည်):", res.description);
-    // API Error တက်ပါက User များ အဆင်ပြေစေရန် ယာယီခွင့်ပြုပေးထားသည်
-    return true;
+    safeLog("viewer_membership_check_failed", {
+      errorCode: res.error_code || res.errorCode || "unknown"
+    });
+    return null;
   }
 
   const status = res.result?.status;
   return ["member", "administrator", "creator"].includes(status);
+}
+
+async function sendMembershipCheckRetry(tg, chatId, payload, config) {
+  const cleanPayload = payload.replace(/=+$/, "");
+  const retryUrl = cleanPayload
+    ? `https://t.me/${config.botUsername}?start=${encodeURIComponent(cleanPayload)}`
+    : `https://t.me/${config.botUsername}?start=true`;
+
+  return tg("sendMessage", {
+    chat_id: chatId,
+    text: "⚠️ Channel membership စစ်ဆေး၍ မရသေးပါ။ ခဏအကြာတွင် Try Again ကို ပြန်နှိပ်ပါ။",
+    parse_mode: "HTML",
+    reply_markup: {
+      inline_keyboard: [[{ text: "🔄 Try Again", url: retryUrl }]]
+    }
+  });
 }
 
 /**
@@ -189,7 +242,7 @@ async function checkUserMembership(tg, channelId, userId) {
 async function sendForceSubscribePrompt(tg, chatId, payload, config) {
   const cleanPayload = payload.replace(/=+$/, "");
   const retryUrl = cleanPayload
-    ? `https://t.me/${config.botUsername}?start=${cleanPayload}`
+    ? `https://t.me/${config.botUsername}?start=${encodeURIComponent(cleanPayload)}`
     : `https://t.me/${config.botUsername}?start=true`;
 
   const promptText =
@@ -216,36 +269,19 @@ async function sendForceSubscribePrompt(tg, chatId, payload, config) {
 // Helper Functions
 // ============================================================================
 
-function createTelegramClient(botToken) {
-  const baseUrl = `https://api.telegram.org/bot${botToken}`;
+function getDeleteDelay(env) {
+  const value = Number(getRequiredEnv(env, "AUTO_DELETE_SECONDS"));
 
-  return async function callApi(method, body) {
-    try {
-      const res = await fetch(`${baseUrl}/${method}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body)
-      });
-      return await res.json();
-    } catch (networkErr) {
-      console.error(`Telegram API Error (${method}):`, networkErr);
-      return { ok: false, description: networkErr.message };
-    }
-  };
-}
-
-function getRequiredEnv(env, name) {
-  const value = env?.[name];
-
-  if (value === undefined || value === null || String(value).trim() === "") {
-    throw new Error(`Missing required environment variable: ${name}`);
+  if (!Number.isFinite(value) || value < 0 || value > MAX_AUTO_DELETE_SECONDS) {
+    throw new Error("Invalid AUTO_DELETE_SECONDS");
   }
 
-  return String(value).trim();
+  return value;
 }
 
 function parseStartPayload(rawPayload) {
   if (rawPayload === "true") return [];
+  if (rawPayload.length > MAX_START_PAYLOAD_LENGTH) return [];
 
   const decoded = safeBase64Decode(rawPayload).trim();
   if (!decoded) return [];
@@ -254,13 +290,15 @@ function parseStartPayload(rawPayload) {
     const [start, end] = decoded.split("-").map(n => Number(n.trim()));
     if (!Number.isInteger(start) || !Number.isInteger(end) || end < start) return [];
 
-    const maxCount = Math.min(end - start + 1, 100);
+    const maxCount = Math.min(end - start + 1, MAX_PAYLOAD_IDS);
     return Array.from({ length: maxCount }, (_, idx) => start + idx);
   }
 
   if (decoded.includes(",")) {
-    return decoded
-      .split(",")
+    const values = decoded.split(",");
+    if (values.length > MAX_PAYLOAD_IDS) return [];
+
+    return values
       .map(id => Number(id.trim()))
       .filter(id => Number.isInteger(id) && id > 0);
   }
@@ -356,9 +394,12 @@ async function sendMovieAndAutoDelete(tg, chatId, targetMessageId, rawPayload, c
   });
 
   if (!movieResult.ok) {
+    safeLog("viewer_movie_copy_failed", {
+      errorCode: movieResult.error_code || movieResult.errorCode || "unknown"
+    });
     await tg("sendMessage", {
       chat_id: chatId,
-      text: `❌ <b>ဖိုင်ပေးပို့မှု မအောင်မြင်ပါ</b>\n<code>${movieResult.description}</code>`,
+      text: "❌ <b>ဖိုင်ပေးပို့မှု မအောင်မြင်ပါ</b>\nခဏအကြာတွင် ပြန်လည်စမ်းသပ်ပါ။",
       parse_mode: "HTML"
     });
     return;
@@ -407,7 +448,7 @@ async function sendMovieAndAutoDelete(tg, chatId, targetMessageId, rawPayload, c
   await Promise.allSettled(deleteTasks);
 
   const cleanPayload = rawPayload.replace(/=+$/, "");
-  const getAgainUrl = `https://t.me/${config.botUsername}?start=${cleanPayload}`;
+  const getAgainUrl = `https://t.me/${config.botUsername}?start=${encodeURIComponent(cleanPayload)}`;
 
   const deletedNoticeText =
     `🗑️ <b>ဖိုင် ဖျက်သိမ်းပြီးပါပြီ</b>\n` +
