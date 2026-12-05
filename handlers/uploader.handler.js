@@ -21,8 +21,13 @@ export const UPLOADER_STATES = Object.freeze({
   WAITING_FOR_MOVIE_URL: "WAITING_FOR_MOVIE_URL",
   SELECTING_TMDB_RESULT: "SELECTING_TMDB_RESULT",
   GENERATING_SYNOPSIS: "GENERATING_SYNOPSIS",
+  SELECTING_CATEGORY: "SELECTING_CATEGORY",
+  PUBLISHING: "PUBLISHING",
+  PUBLISH_FAILED: "PUBLISH_FAILED",
   PREVIEWING_POST: "PREVIEWING_POST"
 });
+
+const CATEGORY_NAMES = Object.freeze(["Movie", "Series", "Ongoing", "Bollywood"]);
 
 export async function handleUploaderRequest(request, env, ctx = {}) {
   if (request.method !== "POST") {
@@ -95,7 +100,13 @@ function getUploaderConfig(env) {
     geminiApiKey: getRequiredEnv(env, "GEMINI_API_KEY"),
     geminiModel: getRequiredEnv(env, "GEMINI_MODEL"),
     authorizedIds,
-    movieChannelId: String(env.MOVIE_CHANNEL_ID || "").trim(),
+    movieChannelId: getRequiredEnv(env, "MOVIE_CHANNEL_ID"),
+    categoryChannelIds: {
+      Movie: getRequiredEnv(env, "MOVIE_CATEGORY_CHANNEL_ID"),
+      Series: getRequiredEnv(env, "SERIES_CATEGORY_CHANNEL_ID"),
+      Ongoing: getRequiredEnv(env, "ONGOING_CATEGORY_CHANNEL_ID"),
+      Bollywood: getRequiredEnv(env, "BOLLYWOOD_CATEGORY_CHANNEL_ID")
+    },
     sessionStore
   };
 }
@@ -118,7 +129,16 @@ async function handleMessage(message, telegram, config) {
     return;
   }
 
-  if (text === "/cancel" || text.toLowerCase() === "cancel") {
+  if (text === "🎬 Create Movie Post") {
+    await saveSession(config.sessionStore, userId, {
+      state: UPLOADER_STATES.WAITING_FOR_MOVIE_NAME,
+      updatedAt: Date.now()
+    });
+    await sendText(telegram, chatId, "🎬 Please enter the movie name.");
+    return;
+  }
+
+  if (text === "/cancel" || text.toLowerCase() === "cancel" || text === "❌ Cancel") {
     await deleteSession(config.sessionStore, userId);
     await sendText(telegram, chatId, "✅ လုပ်ဆောင်ချက်ကို ပယ်ဖျက်လိုက်ပါပြီ။");
     await sendUploaderMenu(telegram, chatId);
@@ -144,8 +164,17 @@ async function handleMessage(message, telegram, config) {
     case UPLOADER_STATES.GENERATING_SYNOPSIS:
       await sendText(telegram, chatId, "⏳ Movie information ကို ပြင်ဆင်နေပါသည်။ ခဏစောင့်ပေးပါ။");
       break;
+    case UPLOADER_STATES.SELECTING_CATEGORY:
+      await sendText(telegram, chatId, "Category ကို အောက်ပါခလုတ်များထဲမှ ရွေးချယ်ပါ။");
+      break;
     case UPLOADER_STATES.PREVIEWING_POST:
       await sendText(telegram, chatId, "Preview ကို Confirm သို့မဟုတ် Cancel ခလုတ်ဖြင့် ရွေးချယ်ပါ။");
+      break;
+    case UPLOADER_STATES.PUBLISHING:
+      await sendText(telegram, chatId, "⏳ Movie post ကို publish လုပ်နေပါသည်။ ခဏစောင့်ပေးပါ။");
+      break;
+    case UPLOADER_STATES.PUBLISH_FAILED:
+      await sendText(telegram, chatId, "ယခင် publish လုပ်ဆောင်ချက် မပြည့်စုံပါ။ အသစ်ပြန်စရန် Create Movie Post ကို နှိပ်ပါ။");
       break;
     default:
       await deleteSession(config.sessionStore, userId);
@@ -188,6 +217,8 @@ async function receiveMovieUrl(text, userId, chatId, telegram, config, session) 
     updatedAt: Date.now()
   });
 
+  await sendText(telegram, chatId, "Generating movie poster...");
+
   let candidates;
   try {
     candidates = await searchMovies(session.movieName, config.tmdbApiKey);
@@ -222,7 +253,8 @@ async function receiveMovieUrl(text, userId, chatId, telegram, config, session) 
     telegram,
     config,
     session: { ...session, originalUrl: text },
-    movieId: candidates[0].id
+    movieId: candidates[0].id,
+    showLoading: false
   });
 }
 
@@ -246,7 +278,14 @@ async function handleCallbackQuery(callback, telegram, config) {
     return;
   }
 
-  if (data === "u:create") {
+  if (data === "u:create" || data === "u:cancel") {
+    if (data === "u:cancel") {
+      await deleteSession(config.sessionStore, userId);
+      await sendText(telegram, chatId, "✅ လုပ်ဆောင်ချက်ကို ပယ်ဖျက်လိုက်ပါပြီ။");
+      await sendUploaderMenu(telegram, chatId);
+      return;
+    }
+
     await saveSession(config.sessionStore, userId, {
       state: UPLOADER_STATES.WAITING_FOR_MOVIE_NAME,
       updatedAt: Date.now()
@@ -255,15 +294,27 @@ async function handleCallbackQuery(callback, telegram, config) {
     return;
   }
 
-  if (data === "u:cancel") {
-    await deleteSession(config.sessionStore, userId);
-    await sendText(telegram, chatId, "✅ လုပ်ဆောင်ချက်ကို ပယ်ဖျက်လိုက်ပါပြီ။");
-    await sendUploaderMenu(telegram, chatId);
+  if (data === "u:confirm") {
+    await publishPreview(userId, chatId, telegram, config);
     return;
   }
 
-  if (data === "u:confirm") {
-    await publishPreview(userId, chatId, telegram, config);
+  const categoryMatch = /^category:(Movie|Series|Ongoing|Bollywood)$/.exec(data);
+  if (categoryMatch) {
+    const session = await loadSession(config.sessionStore, userId);
+    if (session?.state !== UPLOADER_STATES.SELECTING_CATEGORY || !session.post) {
+      await sendText(telegram, chatId, "Category selection သက်တမ်းကုန်သွားပါပြီ။ /start ဖြင့် ပြန်စတင်ပါ။");
+      return;
+    }
+
+    await saveSession(config.sessionStore, userId, {
+      ...session,
+      state: UPLOADER_STATES.PREVIEWING_POST,
+      category: categoryMatch[1],
+      updatedAt: Date.now()
+    });
+    await sendText(telegram, chatId, `✅ ${categoryMatch[1]} category ရွေးချယ်ပြီးပါပြီ။ Preview ကို စစ်ဆေးပါ။`);
+    await sendPreview(telegram, chatId, session.post, true);
     return;
   }
 
@@ -279,14 +330,15 @@ async function handleCallbackQuery(callback, telegram, config) {
       return;
     }
 
-    await preparePreview({ userId, chatId, telegram, config, session, movieId });
+    await preparePreview({ userId, chatId, telegram, config, session, movieId, showLoading: true });
     return;
   }
 
   await sendText(telegram, chatId, "မသိသော action ဖြစ်ပါသည်။ /start ဖြင့် ပြန်စတင်ပါ။");
 }
 
-async function preparePreview({ userId, chatId, telegram, config, session, movieId }) {
+async function preparePreview({ userId, chatId, telegram, config, session, movieId, showLoading = true }) {
+  if (showLoading) await sendText(telegram, chatId, "Generating movie poster...");
   await saveSession(config.sessionStore, userId, {
     ...session,
     state: UPLOADER_STATES.GENERATING_SYNOPSIS,
@@ -319,13 +371,13 @@ async function preparePreview({ userId, chatId, telegram, config, session, movie
     };
 
     await saveSession(config.sessionStore, userId, {
-      state: UPLOADER_STATES.PREVIEWING_POST,
+      state: UPLOADER_STATES.SELECTING_CATEGORY,
       movieName: session.movieName,
       originalUrl: session.originalUrl,
       post,
       updatedAt: Date.now()
     });
-    await sendPreview(telegram, chatId, post);
+    await sendText(telegram, chatId, "📁 Publishing category ကို ရွေးချယ်ပါ။", buildCategoryKeyboard());
   } catch (error) {
     safeLog("uploader_movie_processing_error", { errorType: error?.name || "ProcessingError" });
     await saveSession(config.sessionStore, userId, {
@@ -339,24 +391,83 @@ async function preparePreview({ userId, chatId, telegram, config, session, movie
 
 async function publishPreview(userId, chatId, telegram, config) {
   const session = await loadSession(config.sessionStore, userId);
-  if (session?.state !== UPLOADER_STATES.PREVIEWING_POST || !session.post) {
+  if (session?.state === UPLOADER_STATES.PUBLISHING) {
+    await sendText(telegram, chatId, "⏳ ဒီ post ကို publish လုပ်နေဆဲဖြစ်ပါသည်။");
+    return;
+  }
+
+  if (session?.state === UPLOADER_STATES.PUBLISH_FAILED) {
+    await sendText(telegram, chatId, "⚠️ ယခင် publish လုပ်ဆောင်ချက် မပြည့်စုံသဖြင့် ထပ်မံမပို့ပါ။ Create Movie Post ဖြင့် အသစ်စတင်ပါ။");
+    return;
+  }
+
+  if (session?.state !== UPLOADER_STATES.PREVIEWING_POST || !session.post || !session.category) {
     await sendText(telegram, chatId, "Publish လုပ်ရန် preview မရှိပါ။ /start ဖြင့် ပြန်စတင်ပါ။");
     return;
   }
 
-  if (!config.movieChannelId) {
-    await sendText(telegram, chatId, "MOVIE_CHANNEL_ID ကို Cloudflare environment ထဲတွင် သတ်မှတ်ရန် လိုအပ်ပါသည်။");
+  const categoryChannelId = config.categoryChannelIds[session.category];
+  if (!categoryChannelId || categoryChannelId === config.movieChannelId) {
+    await sendText(telegram, chatId, "Main နှင့် category channel configuration ကို စစ်ဆေးရန် လိုအပ်ပါသည်။");
     return;
   }
 
   const keyboard = buildPublishedKeyboard(session.post.movie.id, session.post.encodedUrl);
+  const destinations = [
+    { name: "Main Publishing Channel", chatId: config.movieChannelId },
+    { name: `${session.category} Category Channel`, chatId: categoryChannelId }
+  ];
+  const publishResults = {};
+
+  await saveSession(config.sessionStore, userId, {
+    ...session,
+    state: UPLOADER_STATES.PUBLISHING,
+    publishResults,
+    updatedAt: Date.now()
+  });
+
+  for (const destination of destinations) {
+    const result = await publishPost(telegram, destination.chatId, session.post, keyboard);
+    publishResults[destination.name] = { ok: Boolean(result?.ok) };
+    await saveSession(config.sessionStore, userId, {
+      ...session,
+      state: UPLOADER_STATES.PUBLISHING,
+      publishResults,
+      updatedAt: Date.now()
+    });
+  }
+
+  const failed = destinations.filter(destination => !publishResults[destination.name]?.ok);
+  if (failed.length > 0) {
+    safeLog("uploader_partial_publish_failure", {
+      failedDestinations: failed.map(destination => destination.name)
+    });
+    await saveSession(config.sessionStore, userId, {
+      ...session,
+      state: UPLOADER_STATES.PUBLISH_FAILED,
+      publishResults,
+      updatedAt: Date.now()
+    });
+    await sendText(
+      telegram,
+      chatId,
+      `⚠️ Publish မပြည့်စုံပါ။ အောင်မြင်သော channel: ${Object.keys(publishResults).filter(name => publishResults[name].ok).join(", ") || "မရှိပါ"}။ မအောင်မြင်သော channel: ${failed.map(destination => destination.name).join(", ")}`
+    );
+    return;
+  }
+
+  await deleteSession(config.sessionStore, userId);
+  await sendText(telegram, chatId, "✅ Main နှင့် ရွေးချယ်ထားသော category channel နှစ်ခုလုံးသို့ publish အောင်မြင်ပါသည်။");
+}
+
+async function publishPost(telegram, chatId, post, keyboard) {
   let result;
 
-  if (session.post.posterUrl) {
+  if (post.posterUrl) {
     result = await telegram("sendPhoto", {
-      chat_id: config.movieChannelId,
-      photo: session.post.posterUrl,
-      caption: session.post.caption,
+      chat_id: chatId,
+      photo: post.posterUrl,
+      caption: post.caption,
       parse_mode: "HTML",
       reply_markup: keyboard
     });
@@ -364,21 +475,20 @@ async function publishPreview(userId, chatId, telegram, config) {
 
   if (!result?.ok) {
     result = await telegram("sendMessage", {
-      chat_id: config.movieChannelId,
-      text: session.post.caption,
+      chat_id: chatId,
+      text: post.caption,
       parse_mode: "HTML",
       reply_markup: keyboard
     });
   }
 
   if (!result?.ok) {
-    safeLog("uploader_publish_failed", { errorCode: result?.error_code || result?.errorCode || "unknown" });
-    await sendText(telegram, chatId, "❌ Movie post publish မအောင်မြင်ပါ။ ခဏအကြာတွင် ပြန်စမ်းပါ။");
-    return;
+    safeLog("uploader_destination_publish_failed", {
+      errorCode: result?.error_code || result?.errorCode || "unknown"
+    });
   }
 
-  await deleteSession(config.sessionStore, userId);
-  await sendText(telegram, chatId, "✅ Movie post ကို Channel သို့ အောင်မြင်စွာ publish လုပ်ပြီးပါပြီ။");
+  return result;
 }
 
 async function handleFeedback(callback, telegram) {
@@ -416,6 +526,15 @@ function buildPreviewKeyboard() {
   };
 }
 
+function buildCategoryKeyboard() {
+  return {
+    inline_keyboard: CATEGORY_NAMES.map(category => [{
+      text: category,
+      callback_data: `category:${category}`
+    }])
+  };
+}
+
 async function sendPreview(telegram, chatId, post) {
   if (post.posterUrl) {
     const photoResult = await telegram("sendPhoto", {
@@ -446,10 +565,12 @@ async function sendTmdbSelection(telegram, chatId, candidates) {
 
 async function sendUploaderMenu(telegram, chatId) {
   await sendText(telegram, chatId, "🎬 Movie Uploader Bot မှ ကြိုဆိုပါတယ်။", {
-    inline_keyboard: [
-      [{ text: "🎬 Create Movie Post", callback_data: "u:create" }],
-      [{ text: "❌ Cancel", callback_data: "u:cancel" }]
-    ]
+    keyboard: [
+      [{ text: "🎬 Create Movie Post" }],
+      [{ text: "❌ Cancel" }]
+    ],
+    resize_keyboard: true,
+    is_persistent: true
   });
 }
 

@@ -25,23 +25,28 @@ Configure these runtime bindings:
 - `AUTHORIZED_UPLOADER_IDS` — comma-separated Telegram user IDs.
 - `TMDB_API_KEY` — Secret for TMDB.
 - `GEMINI_API_KEY` — Secret for Gemini.
-- `GEMINI_MODEL` — for example `gemini-2.0-flash`.
+- `GEMINI_MODEL` — for example `gemini-3.6-flash`.
 - `MOVIE_CHANNEL_ID` — destination channel ID for published posts.
+- `MOVIE_CATEGORY_CHANNEL_ID` — shared Movie category channel ID.
+- `SERIES_CATEGORY_CHANNEL_ID` — shared Series category channel ID.
+- `ONGOING_CATEGORY_CHANNEL_ID` — shared Ongoing category channel ID.
+- `BOLLYWOOD_CATEGORY_CHANNEL_ID` — shared Bollywood category channel ID.
 
 The viewer bot still requires its existing `BOT_TOKEN`, `WEBHOOK_SECRET_TOKEN`, channel
 variables, and `AUTO_DELETE_SECONDS` bindings.
 
 ## Workflow
 
-1. Authorized uploader sends `/start`.
+1. Authorized uploader sends `/start` and receives a persistent `Create Movie Post` reply keyboard.
 2. The bot asks for the movie name and URL.
-3. TMDB search results are shown when multiple matches exist.
-4. The selected movie's details are loaded.
-5. Gemini writes a Myanmar synopsis; TMDB's overview is used as fallback.
-6. The final URL's last path segment is Base64 URL-safe encoded and placed in the
+3. `Generating movie poster...` is shown before TMDB search.
+4. TMDB search results are shown when multiple matches exist; selection shows the loading message again.
+5. The selected movie's details are loaded.
+6. Gemini writes a Myanmar synopsis; TMDB's overview is used as fallback.
+7. The uploader selects a category and reviews the preview.
+8. The final URL's last path segment is Base64 URL-safe encoded and placed in the
    fixed Viewer Bot deep link format `https://t.me/lynx_movie_store_bot?start=<encoded-slug>`.
-7. A poster/caption preview is sent to the uploader.
-8. Confirm publishes to `MOVIE_CHANNEL_ID`; Cancel deletes the session.
+9. Confirm publishes to `MOVIE_CHANNEL_ID` and the selected category channel; Cancel deletes the session.
 
 Feedback buttons acknowledge 👍/👎 callback queries and log the movie ID. No database was
 introduced solely for feedback; persistent counts are intentionally not claimed.

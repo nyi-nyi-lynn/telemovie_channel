@@ -77,6 +77,12 @@ export default {
         forceSubChannelUrl: getRequiredEnv(env, "FORCE_SUB_CHANNEL_URL"),
         botUsername: getRequiredEnv(env, "BOT_USERNAME"),
         webhookSecret: getRequiredEnv(env, "WEBHOOK_SECRET_TOKEN"),
+        categoryChannelIds: {
+          Movie: getRequiredEnv(env, "MOVIE_CATEGORY_CHANNEL_ID"),
+          Series: getRequiredEnv(env, "SERIES_CATEGORY_CHANNEL_ID"),
+          Ongoing: getRequiredEnv(env, "ONGOING_CATEGORY_CHANNEL_ID"),
+          Bollywood: getRequiredEnv(env, "BOLLYWOOD_CATEGORY_CHANNEL_ID")
+        },
         deleteDelay: getDeleteDelay(env)
       };
     } catch (error) {

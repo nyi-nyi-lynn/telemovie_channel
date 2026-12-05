@@ -53,9 +53,18 @@ operationally sensitive and should not be committed with real values:
 | `FORCE_SUB_CHANNEL_URL` | Viewer | Subscription invite/link shown to users |
 | `BOT_USERNAME` | Viewer | Existing bot username used by deep links |
 | `AUTO_DELETE_SECONDS` | Viewer | Viewer copied-file deletion delay; validated as 1–3600 |
+| `MOVIE_CATEGORY_CHANNEL_ID` | Viewer + Uploader | Shared Movie category channel |
+| `SERIES_CATEGORY_CHANNEL_ID` | Viewer + Uploader | Shared Series category channel |
+| `ONGOING_CATEGORY_CHANNEL_ID` | Viewer + Uploader | Shared Ongoing category channel |
+| `BOLLYWOOD_CATEGORY_CHANNEL_ID` | Viewer + Uploader | Shared Bollywood category channel |
 | `AUTHORIZED_UPLOADER_IDS` | Uploader | Comma-separated Telegram numeric user IDs |
-| `GEMINI_MODEL` | Uploader | Gemini model name, for example `gemini-2.0-flash` |
+| `GEMINI_MODEL` | Uploader | Gemini model name, for example `gemini-3.6-flash` |
 | `MOVIE_CHANNEL_ID` | Uploader | Destination channel for confirmed movie posts |
+
+The Uploader Bot keeps a persistent `Create Movie Post` reply keyboard, asks for a
+publishing category after generating the preview, and publishes the confirmed post
+to both `MOVIE_CHANNEL_ID` and the selected shared category channel. The Viewer Bot
+loads the same four category IDs from the shared variables.
 
 The current `wrangler.toml` intentionally does not contain production values.
 `keep_vars = true` allows dashboard-managed variables to remain in place during a
@@ -158,6 +167,10 @@ npx wrangler deploy --name lynx-movie-store-bot `
   --var "AUTHORIZED_UPLOADER_IDS:<TELEGRAM_USER_ID_1>,<TELEGRAM_USER_ID_2>" `
   --var "GEMINI_MODEL:gemini-2.0-flash" `
   --var "MOVIE_CHANNEL_ID:<MOVIE_CHANNEL_ID>" `
+  --var "MOVIE_CATEGORY_CHANNEL_ID:<MOVIE_CATEGORY_CHANNEL_ID>" `
+  --var "SERIES_CATEGORY_CHANNEL_ID:<SERIES_CATEGORY_CHANNEL_ID>" `
+  --var "ONGOING_CATEGORY_CHANNEL_ID:<ONGOING_CATEGORY_CHANNEL_ID>" `
+  --var "BOLLYWOOD_CATEGORY_CHANNEL_ID:<BOLLYWOOD_CATEGORY_CHANNEL_ID>" `
   --var "FILE_STORE_CHANNEL_ID:<FILE_STORE_CHANNEL_ID>" `
   --var "FORCE_SUB_CHANNEL_ID:<FORCE_SUB_CHANNEL_ID>" `
   --var "FORCE_SUB_CHANNEL_URL:https://t.me/<FORCE_SUB_CHANNEL>" `
