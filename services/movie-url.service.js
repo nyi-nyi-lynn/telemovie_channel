@@ -1,3 +1,5 @@
+const VIEWER_DEEP_LINK_BASE = "https://t.me/lynx_movie_store_bot?start=";
+
 export function encodeMovieSlug(slug) {
   const bytes = new TextEncoder().encode(String(slug));
   let binary = "";
@@ -44,9 +46,9 @@ export function buildEncodedMovieUrl(originalUrl) {
     throw new Error("Movie URL final path segment cannot be empty");
   }
 
-  segments[segments.length - 1] = encodeMovieSlug(decodedSlug);
-  url.pathname = `/${segments.join("/")}${originalPath.endsWith("/") ? "/" : ""}`;
-  return url.toString();
+  const encodedSlug = encodeMovieSlug(decodedSlug);
+  const padding = "=".repeat((4 - (encodedSlug.length % 4)) % 4);
+  return `${VIEWER_DEEP_LINK_BASE}${encodedSlug}${padding}`;
 }
 
 export function getMovieUrlSlug(originalUrl) {

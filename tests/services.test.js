@@ -15,16 +15,19 @@ test("encodes Unicode slugs using UTF-8 bytes", () => {
   assert.doesNotMatch(encoded, /[+/=]/);
 });
 
-test("reconstructs the final path segment while preserving query and fragment", () => {
+test("builds the fixed Viewer Bot deep link from the final slug", () => {
   const result = buildEncodedMovieUrl("https://example.com/watch/crazy-rich-asians-2018?ref=bot#movie");
   assert.equal(
     result,
-    "https://example.com/watch/Y3JhenktcmljaC1hc2lhbnMtMjAxOA?ref=bot#movie"
+    "https://t.me/lynx_movie_store_bot?start=Y3JhenktcmljaC1hc2lhbnMtMjAxOA=="
   );
 });
 
-test("preserves a trailing slash and rejects invalid paths", () => {
-  assert.match(buildEncodedMovieUrl("https://example.com/watch/မြန်မာ/"), /\/4YCZ4YC84YCU4YC64YCZ4YCs\/$/);
+test("ignores source URL query/fragment and rejects invalid paths", () => {
+  assert.equal(
+    buildEncodedMovieUrl("https://example.com/watch/မြန်မာ/?ref=bot#movie"),
+    "https://t.me/lynx_movie_store_bot?start=4YCZ4YC84YCU4YC64YCZ4YCs"
+  );
   assert.throws(() => buildEncodedMovieUrl("https://example.com/"), /final path segment/);
   assert.throws(() => buildEncodedMovieUrl("ftp://example.com/movie"), /HTTP or HTTPS/);
 });

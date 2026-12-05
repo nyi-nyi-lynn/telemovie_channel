@@ -19,6 +19,10 @@ the Myanmar synopsis, and Telegram for preview/publishing. The viewer handler an
 its existing menu, force-subscription, file-copy, and auto-delete behavior remain
 in `worker.js`.
 
+Movie viewing buttons use the fixed Viewer Bot deep-link prefix
+`https://t.me/lynx_movie_store_bot?start=` followed by the Base64 URL-safe encoded
+final path segment from the submitted movie URL.
+
 ## 2. Exact configuration audit
 
 ### Cloudflare Secrets

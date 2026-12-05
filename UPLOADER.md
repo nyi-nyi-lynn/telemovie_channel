@@ -38,7 +38,8 @@ variables, and `AUTO_DELETE_SECONDS` bindings.
 3. TMDB search results are shown when multiple matches exist.
 4. The selected movie's details are loaded.
 5. Gemini writes a Myanmar synopsis; TMDB's overview is used as fallback.
-6. The final URL's last path segment is Base64 URL-safe encoded.
+6. The final URL's last path segment is Base64 URL-safe encoded and placed in the
+   fixed Viewer Bot deep link format `https://t.me/lynx_movie_store_bot?start=<encoded-slug>`.
 7. A poster/caption preview is sent to the uploader.
 8. Confirm publishes to `MOVIE_CHANNEL_ID`; Cancel deletes the session.
 

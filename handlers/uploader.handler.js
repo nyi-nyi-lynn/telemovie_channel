@@ -398,11 +398,11 @@ async function handleFeedback(callback, telegram) {
 function buildPublishedKeyboard(movieId, encodedUrl) {
   return {
     inline_keyboard: [
+      [{ text: "🎬 WATCH MOVIE", url: encodedUrl }],
       [
         { text: "👍", callback_data: `feedback:up:${movieId}` },
         { text: "👎", callback_data: `feedback:down:${movieId}` }
-      ],
-      [{ text: "🎬 Movie ကြည့်ရန်", url: encodedUrl }]
+      ]
     ]
   };
 }

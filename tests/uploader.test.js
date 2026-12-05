@@ -118,11 +118,17 @@ test("runs the complete authorized preview and publishing workflow", async () =>
 
     const state = JSON.parse(await env.UPLOADER_SESSIONS.get("uploader-session:1001"));
     assert.equal(state.state, UPLOADER_STATES.PREVIEWING_POST);
-    assert.match(state.post.encodedUrl, /\/Y3JhenktcmljaC1hc2lhbnMtMjAxOA/);
+    assert.equal(
+      state.post.encodedUrl,
+      "https://t.me/lynx_movie_store_bot?start=Y3JhenktcmljaC1hc2lhbnMtMjAxOA=="
+    );
 
     await handleUploaderRequest(request(callback(1001, "u:confirm")), env);
     assert.equal(await env.UPLOADER_SESSIONS.get("uploader-session:1001"), null);
-    assert.equal(calls.some(call => call.method === "sendPhoto" && call.body.chat_id === env.MOVIE_CHANNEL_ID), true);
+    const publishedPhoto = calls.find(call => call.method === "sendPhoto" && call.body.chat_id === env.MOVIE_CHANNEL_ID);
+    assert.ok(publishedPhoto);
+    assert.equal(publishedPhoto.body.reply_markup.inline_keyboard[0][0].text, "🎬 WATCH MOVIE");
+    assert.equal(publishedPhoto.body.reply_markup.inline_keyboard[0][0].url, state.post.encodedUrl);
   });
 });
 
