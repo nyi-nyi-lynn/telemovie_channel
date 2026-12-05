@@ -57,6 +57,10 @@ operationally sensitive and should not be committed with real values:
 | `SERIES_CATEGORY_CHANNEL_ID` | Viewer + Uploader | Shared Series category channel |
 | `ONGOING_CATEGORY_CHANNEL_ID` | Viewer + Uploader | Shared Ongoing category channel |
 | `BOLLYWOOD_CATEGORY_CHANNEL_ID` | Viewer + Uploader | Shared Bollywood category channel |
+| `MOVIE_CATEGORY_INVITE_URL` | Viewer | Movie category menu invite link; optional until available |
+| `SERIES_CATEGORY_INVITE_URL` | Viewer | Series category menu invite link; optional until available |
+| `ONGOING_CATEGORY_INVITE_URL` | Viewer | Ongoing category menu invite link; optional until available |
+| `BOLLYWOOD_CATEGORY_INVITE_URL` | Viewer | Bollywood category menu invite link; optional until available |
 | `AUTHORIZED_UPLOADER_IDS` | Uploader | Comma-separated Telegram numeric user IDs |
 | `GEMINI_MODEL` | Uploader | Gemini model name, for example `gemini-3.6-flash` |
 | `MOVIE_CHANNEL_ID` | Uploader | Destination channel for confirmed movie posts |

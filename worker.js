@@ -22,34 +22,40 @@ const MAIN_KEYBOARD = {
   is_persistent: true
 };
 
-// Menu စာသားအလိုက် ပြသမည့် Card ပုံစံ Layout များ
-// အစားထိုးရန်: url နေရာများတွင် သက်ဆိုင်ရာ Channel Invite Link အမှန်များကို ပြောင်းထည့်ပါ
-const MENU_ACTIONS = {
+// Menu button URL များသည် Telegram invite link ဖြစ်ရပြီး numeric channel ID မဟုတ်ပါ။
+// Channel ID များကို environment မှ shared configuration အဖြစ် ထည့်သွင်းထားသည်။
+function createMenuActions(categoryChannelIds, categoryInviteUrls) {
+  return {
   "🍿 Movies": {
+    channelId: categoryChannelIds.Movie,
     title: "🍿 <b>MOVIES CHANNEL</b>",
     desc: "မြန်မာစာတန်းထိုး ရုပ်ရှင်ဇာတ်ကားကောင်းများကို တစ်နေရာတည်းတွင် ကြည့်ရှုရန် အောက်ပါခလုတ်ကို နှိပ်ပါ။",
     btnText: "🚀 Movies Channel သို့ ဝင်ရန်",
-    url: "https://t.me/+YOUR_MOVIES_INVITE_LINK" // လက်ရှိ: "https://t.me/+6HBh8JhOyhY5YzFl"
+    url: categoryInviteUrls.Movie || "https://t.me/+YOUR_MOVIES_INVITE_LINK"
   },
   "🎞️ Series": {
+    channelId: categoryChannelIds.Series,
     title: "🎞️ <b>TV SERIES & K-DRAMA</b>",
     desc: "လူကြိုက်များသော ကိုရီးယားနှင့် နိုင်ငံတကာ ဇာတ်လမ်းတွဲများ စုံလင်စွာ ကြည့်ရှုရန် အောက်ပါခလုတ်ကို နှိပ်ပါ။",
     btnText: "🚀 Series Channel သို့ ဝင်ရန်",
-    url: "https://t.me/+YOUR_SERIES_INVITE_LINK" // လက်ရှိ: "https://t.me/+IvlPKP5wTU01YzJl"
+    url: categoryInviteUrls.Series || "https://t.me/+YOUR_SERIES_INVITE_LINK"
   },
   "⚡ Ongoing": {
+    channelId: categoryChannelIds.Ongoing,
     title: "⚡ <b>ONGOING SERIES</b>",
     desc: "အပတ်စဉ် အသစ်ထွက်ရှိနေသော Ongoing ဇာတ်လမ်းတွဲများကို အချိန်နှင့်တပြေးညီ ကြည့်ရှုရန် ဝင်ရောက်ပါ။",
     btnText: "🚀 Ongoing Channel သို့ ဝင်ရန်",
-    url: "https://t.me/+YOUR_ONGOING_INVITE_LINK" // လက်ရှိ: "https://t.me/+sgJPqkSyIFJlZGE1"
+    url: categoryInviteUrls.Ongoing || "https://t.me/+YOUR_ONGOING_INVITE_LINK"
   },
   "✨ Bollywood": {
+    channelId: categoryChannelIds.Bollywood,
     title: "✨ <b>BOLLYWOOD & INDIA</b>",
     desc: "အိန္ဒိယ ရုပ်ရှင်ဇာတ်ကားကောင်းများနှင့် ဇာတ်လမ်းတွဲများကို ကြည့်ရှုရန် အောက်ပါခလုတ်ကို နှိပ်ပါ။",
     btnText: "🚀 Bollywood Channel သို့ ဝင်ရန်",
-    url: "https://t.me/+YOUR_BOLLYWOOD_INVITE_LINK" // လက်ရှိ: "https://t.me/+PZKYvFumiRkxYzc9"
+    url: categoryInviteUrls.Bollywood || "https://t.me/+YOUR_BOLLYWOOD_INVITE_LINK"
   }
-};
+  };
+}
 
 export default {
   async fetch(request, env, ctx) {
@@ -82,6 +88,12 @@ export default {
           Series: getRequiredEnv(env, "SERIES_CATEGORY_CHANNEL_ID"),
           Ongoing: getRequiredEnv(env, "ONGOING_CATEGORY_CHANNEL_ID"),
           Bollywood: getRequiredEnv(env, "BOLLYWOOD_CATEGORY_CHANNEL_ID")
+        },
+        categoryInviteUrls: {
+          Movie: getOptionalEnv(env, "MOVIE_CATEGORY_INVITE_URL"),
+          Series: getOptionalEnv(env, "SERIES_CATEGORY_INVITE_URL"),
+          Ongoing: getOptionalEnv(env, "ONGOING_CATEGORY_INVITE_URL"),
+          Bollywood: getOptionalEnv(env, "BOLLYWOOD_CATEGORY_INVITE_URL")
         },
         deleteDelay: getDeleteDelay(env)
       };
@@ -126,8 +138,9 @@ export default {
       const text = message.text.trim();
 
       // ၁။ Reply Keyboard မီနူးခလုတ်များ နှိပ်ခြင်း
-      if (MENU_ACTIONS[text]) {
-        await handleMenuSelection(tg, chatId, MENU_ACTIONS[text]);
+      const menuActions = createMenuActions(config.categoryChannelIds, config.categoryInviteUrls);
+      if (menuActions[text]) {
+        await handleMenuSelection(tg, chatId, menuActions[text]);
         return new Response("OK", { status: 200 });
       }
 
@@ -283,6 +296,12 @@ function getDeleteDelay(env) {
   }
 
   return value;
+}
+
+function getOptionalEnv(env, name) {
+  return env?.[name] === undefined || env?.[name] === null
+    ? ""
+    : String(env[name]).trim();
 }
 
 function parseStartPayload(rawPayload) {

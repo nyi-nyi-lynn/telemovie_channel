@@ -31,6 +31,10 @@ Configure these runtime bindings:
 - `SERIES_CATEGORY_CHANNEL_ID` — shared Series category channel ID.
 - `ONGOING_CATEGORY_CHANNEL_ID` — shared Ongoing category channel ID.
 - `BOLLYWOOD_CATEGORY_CHANNEL_ID` — shared Bollywood category channel ID.
+- `MOVIE_CATEGORY_INVITE_URL` — Viewer menu Movie invite link.
+- `SERIES_CATEGORY_INVITE_URL` — Viewer menu Series invite link.
+- `ONGOING_CATEGORY_INVITE_URL` — Viewer menu Ongoing invite link.
+- `BOLLYWOOD_CATEGORY_INVITE_URL` — Viewer menu Bollywood invite link.
 
 The viewer bot still requires its existing `BOT_TOKEN`, `WEBHOOK_SECRET_TOKEN`, channel
 variables, and `AUTO_DELETE_SECONDS` bindings.

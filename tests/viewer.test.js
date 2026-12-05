@@ -13,7 +13,11 @@ const ENV = {
   MOVIE_CATEGORY_CHANNEL_ID: "-1001000000001",
   SERIES_CATEGORY_CHANNEL_ID: "-1001000000002",
   ONGOING_CATEGORY_CHANNEL_ID: "-1001000000003",
-  BOLLYWOOD_CATEGORY_CHANNEL_ID: "-1001000000004"
+  BOLLYWOOD_CATEGORY_CHANNEL_ID: "-1001000000004",
+  MOVIE_CATEGORY_INVITE_URL: "https://t.me/+movie-test",
+  SERIES_CATEGORY_INVITE_URL: "https://t.me/+series-test",
+  ONGOING_CATEGORY_INVITE_URL: "https://t.me/+ongoing-test",
+  BOLLYWOOD_CATEGORY_INVITE_URL: "https://t.me/+bollywood-test"
 };
 
 function request(update, secret = ENV.WEBHOOK_SECRET_TOKEN) {
@@ -52,6 +56,13 @@ test("viewer route preserves the main four-button reply keyboard", async () => {
       [{ text: "🍿 Movies" }, { text: "🎞️ Series" }],
       [{ text: "⚡ Ongoing" }, { text: "✨ Bollywood" }]
     ]);
+
+    await worker.fetch(request({
+      update_id: 2,
+      message: { chat: { id: 1001 }, from: { id: 1001 }, text: "🍿 Movies" }
+    }), ENV, { waitUntil() {} });
+    const movieCard = calls.at(-1);
+    assert.equal(movieCard.body.reply_markup.inline_keyboard[0][0].url, ENV.MOVIE_CATEGORY_INVITE_URL);
   } finally {
     globalThis.fetch = originalFetch;
   }
